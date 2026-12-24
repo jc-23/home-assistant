@@ -62,8 +62,13 @@ def template_environment():
     return environment
 
 
-def state(attributes):
-    return SimpleNamespace(attributes=attributes)
+def state(attributes, value="1"):
+    return SimpleNamespace(state=value, attributes=attributes)
+
+
+def unavailable_state():
+    # Home Assistant drops the warning attributes of unavailable sensors.
+    return state({"friendly_name": "DWD"}, "unavailable")
 
 
 def state_trigger(trigger_id, current=None, previous=None):

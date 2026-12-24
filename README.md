@@ -7,8 +7,8 @@ Home Assistant automation blueprints for displaying Deutscher Wetterdienst
 
 | Firmware | Blueprint version | Support | Blueprint | Import |
 |---|---:|---|---|---|
-| AWTRIX NG | 1.0.1 | Active development | [DWD weather warnings](blueprints/automation/awtrix_ng_weather_warning_dwd.yaml) | [![Import the AWTRIX NG blueprint into Home Assistant](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fjc-23%2Fhome-assistant%2Fmain%2Fblueprints%2Fautomation%2Fawtrix_ng_weather_warning_dwd.yaml) |
-| AWTRIX 3 | 2.0.0 | Maintenance and compatibility fixes | [DWD weather warnings](blueprints/automation/awtrix_weather_warning_dwd.yaml) | [![Import the AWTRIX 3 blueprint into Home Assistant](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fjc-23%2Fhome-assistant%2Fmain%2Fblueprints%2Fautomation%2Fawtrix_weather_warning_dwd.yaml) |
+| AWTRIX NG | 1.1.0 | Active development | [DWD weather warnings](blueprints/automation/awtrix_ng_weather_warning_dwd.yaml) | [![Import the AWTRIX NG blueprint into Home Assistant](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fjc-23%2Fhome-assistant%2Fmain%2Fblueprints%2Fautomation%2Fawtrix_ng_weather_warning_dwd.yaml) |
+| AWTRIX 3 | 2.0.1 | Maintenance and compatibility fixes | [DWD weather warnings](blueprints/automation/awtrix_weather_warning_dwd.yaml) | [![Import the AWTRIX 3 blueprint into Home Assistant](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fjc-23%2Fhome-assistant%2Fmain%2Fblueprints%2Fautomation%2Fawtrix_weather_warning_dwd.yaml) |
 
 The two files deliberately remain separate. AWTRIX NG uses different MQTT
 topics, payload fields, sound commands, validation rules, and restart behavior.
@@ -20,7 +20,8 @@ A single universal blueprint would make updates riskier for both user groups.
 - The [DWD Weather Warnings integration](https://www.home-assistant.io/integrations/dwd_weather_warnings/)
 - AWTRIX connected to the same MQTT broker
 - Home Assistant 2024.10 or newer for AWTRIX 3
-- Home Assistant 2024.11 or newer and MQTT discovery enabled for AWTRIX NG
+- Home Assistant 2024.11 or newer, AWTRIX NG firmware 1.1.0 or newer, and MQTT
+  discovery enabled for AWTRIX NG
 - The warning icons from this repository uploaded to each display
 
 ## Upload the icons
@@ -72,6 +73,11 @@ the first `2.0.0` publish. This removes the former app from memory.
 
 The beep is sent only when a warning newly reaches the configured minimum level
 or an existing warning escalates.
+
+If a DWD sensor becomes unavailable, the last warnings stay on the display
+until they expire. When the sensor returns, the display is updated without a
+beep, because the blueprint cannot tell whether a warning is new. A warning
+first issued during such an outage is therefore shown silently.
 
 ## Migrating an automation from AWTRIX 3 to AWTRIX NG
 

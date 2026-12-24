@@ -10,6 +10,7 @@ from blueprint_helpers import (
     load_fixture,
     state_trigger,
     template_environment,
+    unavailable_state,
 )
 
 
@@ -69,7 +70,7 @@ class AwtrixNgBlueprintTests(unittest.TestCase):
         device_filter = required["awtrix"]["selector"]["device"]["filter"]
 
         self.assertEqual(metadata["homeassistant"]["min_version"], "2024.11.0")
-        self.assertIn("Blueprint version: 1.0.1", metadata["description"])
+        self.assertIn("Blueprint version: 1.1.0", metadata["description"])
         self.assertNotIn("app_name", behavior)
         self.assertEqual(self.blueprint["variables"]["app_topic"], "dwd-warnings")
         self.assertTrue(
@@ -97,6 +98,7 @@ class AwtrixNgBlueprintTests(unittest.TestCase):
         self.assertEqual(payload["icon"], "ww-radiation")
         self.assertEqual(payload["iconMode"], "push")
         self.assertEqual(payload["textColor"], "#cc99ff")
+        self.assertEqual(payload["lifetimeMs"], 5 * 60 * 60 * 1000)
         self.assertEqual(
             payload["text"],
             "Warnstufe 1: STARKE HITZE, Mi 11:00 Uhr - Mi 19:00 Uhr",
@@ -238,7 +240,7 @@ class AwtrixNgBlueprintTests(unittest.TestCase):
 
         self.assertIn("/cmd/apps/pushed/", rendered_actions)
         self.assertEqual(rendered_actions.count("/cmd/apps/pushed/"), 2)
-        self.assertIn("/cmd/sounds/play", rendered_actions)
+        self.assertIn("/cmd/audio/play", rendered_actions)
         self.assertNotIn("/custom/", rendered_actions)
         self.assertNotIn("/rtttl", rendered_actions)
 
@@ -278,6 +280,103 @@ class AwtrixNgBlueprintTests(unittest.TestCase):
 
         self.assertTrue(selected)
         self.assertFalse(unrelated)
+
+    def should_publish(self, trigger, send_on_change_only=True, unavailable=False):
+        return self.render_boolean(
+            "should_publish",
+            send_on_change_only=send_on_change_only,
+            sensors_unavailable=unavailable,
+            show_details=False,
+            warning_level_to_show=1,
+            trigger=trigger,
+        )
+
+    def test_sensor_outage_keeps_the_displayed_warning(self):
+        outage = state_trigger("warning_changed", previous=self.sample)
+        outage.to_state = unavailable_state()
+
+        for change_only in (True, False):
+            with self.subTest(send_on_change_only=change_only):
+                self.assertFalse(self.should_publish(outage, change_only, True))
+                self.assertFalse(
+                    self.should_publish(
+                        state_trigger("refresh"), change_only, True
+                    )
+                )
+                self.assertTrue(
+                    self.should_publish(state_trigger("refresh"), change_only)
+                )
+
+    def test_sensor_recovery_publishes_without_beep(self):
+        for current in (self.sample, {"warning_count": 0}):
+            recovery = state_trigger("warning_changed", current)
+            for previous in (unavailable_state(), None):
+                recovery.from_state = previous
+                with self.subTest(current=current, previous=previous):
+                    self.assertTrue(self.should_publish(recovery))
+                    self.assertFalse(
+                        self.render_boolean(
+                            "should_beep",
+                            play_beep=True,
+                            warning_level_to_show=1,
+                            trigger=recovery,
+                        )
+                    )
+
+    def test_sensors_unavailable_detects_any_missing_sensor(self):
+        states = {"sensor.one": "0", "sensor.two": "unavailable"}
+        self.environment.filters["states"] = lambda entity_id: states.get(
+            entity_id, "unknown"
+        )
+        for sensors, expected in (
+            (["sensor.one"], False),
+            (["sensor.one", "sensor.two"], True),
+            (["sensor.missing"], True),
+        ):
+            with self.subTest(sensors=sensors):
+                self.assertEqual(
+                    self.render_boolean(
+                        "sensors_unavailable", all_weather_warning_vars=sensors
+                    ),
+                    expected,
+                )
+
+    def test_dwd_warning_types_use_matching_icons(self):
+        icons = {
+            "ww-wind": [11, 12, 13, 14, 15, 16, 51, 56, 57, 58],
+            "ww-thunderstorm": [31, 90, 91, 92, 93, 95, 96],
+            "ww-generic": [79, 98, 99],
+        }
+        for icon, warning_types in icons.items():
+            for warning_type in warning_types:
+                warning = copy.deepcopy(self.sample)
+                warning["warning_1_type"] = warning_type
+                with self.subTest(warning_type=warning_type):
+                    payload = json.loads(
+                        self.render_variable(
+                            "payload", **self.payload_context({"sensor.dwd_warning": warning})
+                        )
+                    )
+                    self.assertEqual(payload["icon"], icon)
+
+    def test_beep_only_for_new_or_escalated_warning(self):
+        escalated = copy.deepcopy(self.sample)
+        escalated["warning_1_level"] = 2
+        for current, previous, expected in (
+            (self.sample, {"warning_count": 0}, True),
+            (escalated, self.sample, True),
+            (self.sample, self.sample, False),
+        ):
+            with self.subTest(expected=expected):
+                self.assertEqual(
+                    self.render_boolean(
+                        "should_beep",
+                        play_beep=True,
+                        warning_level_to_show=1,
+                        trigger=state_trigger("warning_changed", current, previous),
+                    ),
+                    expected,
+                )
 
 
 if __name__ == "__main__":

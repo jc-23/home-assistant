@@ -3,6 +3,36 @@
 All notable blueprint changes are documented here. The `main` branch remains
 the update channel for Home Assistant imports.
 
+## AWTRIX NG 1.1.0 - 2026-12-24
+
+### Changed
+
+- AWTRIX NG firmware 1.1.0 or newer is now required.
+- Use the wind icon for coastal, offshore, and lake wind warnings and the
+  thunderstorm icon for warning types `90` to `93`.
+
+### Fixed
+
+- Play the beep through `cmd/audio/play`. Firmware 1.1.0 replaced the former
+  `cmd/sounds/play` topic, so beeps were silently ignored.
+- Keep the last warnings on the display while a DWD sensor is unavailable, and
+  let the display remove each warning at its DWD end time.
+- Do not beep again for known warnings when a DWD sensor becomes available.
+
+## AWTRIX 3 2.0.1 - 2026-12-24
+
+### Changed
+
+- Use the wind icon for coastal, offshore, and lake wind warnings and the
+  thunderstorm icon for warning types `90` to `93`.
+
+### Fixed
+
+- Keep the last warnings on the display while a DWD sensor is unavailable, and
+  let the display remove each warning at its DWD end time.
+- Do not beep again for known warnings when a DWD sensor becomes available.
+- Exclude warnings whose DWD end time has already passed.
+
 ## AWTRIX NG 1.0.1 - 2026-08-09
 
 ### Fixed
@@ -59,3 +89,5 @@ the update channel for Home Assistant imports.
 ### Changed
 
 - Published repository URLs now use the `main` branch.
+- GitHub Actions use `actions/checkout` and `actions/setup-python` v7, and
+  Dependabot checks for new versions monthly.

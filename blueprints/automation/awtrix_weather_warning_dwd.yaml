@@ -3,7 +3,7 @@
 blueprint:
   name: "AWTRIX 3 DWD weather warnings ⛈️"
   description: |-
-    **Blueprint version: 2.0.0**
+    **Blueprint version: 2.0.1**
 
     Show weather warnings issued by DWD on your AWTRIX device.
 
@@ -153,7 +153,7 @@ blueprint:
       name: Icon for thunderstorms
       description: |-
         This is the icon ID which maps to the warning type:
-        `31,33,34,36,38,40,41,42,44,45,46,48,49,95,96`
+        `31,33,34,36,38,40,41,42,44,45,46,48,49,90,91,92,93,95,96`
         ![](https://developer.lametric.com/content/apps/icon_thumbs/49299_icon_thumb.gif?v=4)
       selector:
         text: {}
@@ -185,7 +185,7 @@ blueprint:
     icon_wind:
       name: Icon for wind
       description: |-
-        This is the icon ID which maps to the warning type: `51,52,53,54,55,56`
+        This is the icon ID which maps to the warning type: `11,12,13,14,15,16,51,52,53,54,55,56,57,58`
         ![](https://developer.lametric.com/content/apps/icon_thumbs/3363_icon_thumb.gif?v=1)
       selector:
         text: {}
@@ -243,6 +243,9 @@ variables:
     }}
   all_weather_warning_vars: >-
     {{ weather_warning_vars + weather_preliminary_warning_vars }}
+  sensors_unavailable: >-
+    {{ all_weather_warning_vars | map('states')
+      | select('in', ['unavailable', 'unknown']) | list | length > 0 }}
   region_names: >-
     {%- set result = namespace(items=[]) -%}
     {%- for entity_id in all_weather_warning_vars -%}
@@ -272,6 +275,7 @@ variables:
   icon_warning: !input icon_warning
   full_day_names: !input full_day_names
   show_details: !input show_details
+  current_timestamp: "{{ now() | as_timestamp }}"
   should_publish: >-
     {% macro build_signature(attrs, severity, prefix) -%}
       {%- set result = namespace(items=[]) -%}
@@ -299,13 +303,21 @@ variables:
       {%- endfor -%}
       {{ result.items | sort | join('||') }}
     {%- endmacro %}
-    {% if not send_on_change_only %}
+    {% set missing = ['unavailable', 'unknown'] %}
+    {% if trigger is defined and trigger.id in ['warning_changed', 'preliminary_changed']
+      and trigger.to_state is defined and trigger.to_state is not none
+      and trigger.to_state.state in missing %}
+      {{ false }}
+    {% elif trigger is defined and trigger.id in ['startup', 'refresh'] and sensors_unavailable %}
+      {{ false }}
+    {% elif not send_on_change_only %}
       {{ true }}
     {% elif trigger is not defined or trigger.id in ['startup', 'refresh'] %}
       {{ true }}
     {% elif trigger.to_state is not defined or trigger.to_state is none %}
       {{ false }}
-    {% elif trigger.from_state is not defined or trigger.from_state is none %}
+    {% elif trigger.from_state is not defined or trigger.from_state is none
+      or trigger.from_state.state in missing %}
       {{ true }}
     {% else %}
       {% set prefix = 'pre' if trigger.id == 'preliminary_changed' else 'warn' %}
@@ -317,6 +329,9 @@ variables:
     {% elif trigger.id not in ['warning_changed', 'preliminary_changed'] %}
       {{ false }}
     {% elif trigger.to_state is not defined or trigger.to_state is none %}
+      {{ false }}
+    {% elif trigger.from_state is not defined or trigger.from_state is none
+      or trigger.from_state.attributes.get('warning_count') is none %}
       {{ false }}
     {% else %}
       {% macro contains_new_or_escalated_warning(current, previous, severity) -%}
@@ -346,8 +361,7 @@ variables:
         {%- endfor -%}
         {{ result.beep }}
       {%- endmacro %}
-      {% set previous = trigger.from_state.attributes if trigger.from_state is defined and trigger.from_state is not none else {} %}
-      {{ contains_new_or_escalated_warning(trigger.to_state.attributes, previous, warning_level_to_show | int) }}
+      {{ contains_new_or_escalated_warning(trigger.to_state.attributes, trigger.from_state.attributes, warning_level_to_show | int) }}
     {% endif %}
   payload: |-
     {%- set day_names = {
@@ -364,9 +378,9 @@ variables:
     {%- macro warning_icon(warning_type) -%}
       {%- if warning_type in [22, 82] -%}
         {{ icon_frost }}
-      {%- elif warning_type in [31, 33, 34, 36, 38, 40, 41, 42, 44, 45, 46, 48, 49, 95, 96] -%}
+      {%- elif warning_type in [31, 33, 34, 36, 38, 40, 41, 42, 44, 45, 46, 48, 49, 90, 91, 92, 93, 95, 96] -%}
         {{ icon_thunderstorm }}
-      {%- elif warning_type in [51, 52, 53, 54, 55, 56] -%}
+      {%- elif warning_type in [11, 12, 13, 14, 15, 16, 51, 52, 53, 54, 55, 56, 57, 58] -%}
         {{ icon_wind }}
       {%- elif warning_type == 59 -%}
         {{ icon_fog }}
@@ -399,13 +413,15 @@ variables:
         | regex_replace('^(Gemeinde|Stadt|Hansestadt)\\s+', '') | trim -%}
       {%- for idx in range(1, count + 1) -%}
         {%- set level = state_attr(entity_id, 'warning_' ~ idx ~ '_level') -%}
-        {%- if level is not none and level >= warning_level_to_show | int -%}
+        {%- set end_ts = state_attr(entity_id, 'warning_' ~ idx ~ '_end') | as_timestamp(0) -%}
+        {%- if level is not none
+          and level | int(0) >= warning_level_to_show | int
+          and end_ts > current_timestamp | float(0) -%}
           {%- set name = state_attr(entity_id, 'warning_' ~ idx ~ '_name') | default('', true) -%}
           {%- set description = state_attr(entity_id, 'warning_' ~ idx ~ '_description') -%}
           {%- set warning_type = state_attr(entity_id, 'warning_' ~ idx ~ '_type') | int(0) -%}
           {%- set color = state_attr(entity_id, 'warning_' ~ idx ~ '_color') -%}
           {%- set start_ts = state_attr(entity_id, 'warning_' ~ idx ~ '_start') | as_timestamp -%}
-          {%- set end_ts = state_attr(entity_id, 'warning_' ~ idx ~ '_end') | as_timestamp -%}
           {%- set start_day = start_ts | timestamp_custom('%a', local=true) -%}
           {%- set end_day = end_ts | timestamp_custom('%a', local=true) -%}
           {%- set start_time = start_ts | timestamp_custom('%H:%M', local=true) -%}
@@ -430,6 +446,7 @@ variables:
             'text': text,
             'repeat': message_repeat | int,
             'color': color,
+            'lifetime': (end_ts - current_timestamp | float(0)) | round(0, 'ceil') | int,
           } -%}
           {%- set frames.items = frames.items + [frame] -%}
         {%- endif -%}
