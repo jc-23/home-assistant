@@ -124,3 +124,12 @@ firmware-specific MQTT topics.
 
 The original blueprint is based on Jeef's
 [AWTRIX Weather and Forecast blueprint](https://github.com/jeeftor/HomeAssistant/blob/master/blueprints/automation/awtrix_weatherflow.yaml).
+
+## Related projects
+
+- [ha-addons](https://github.com/jc-23/ha-addons): Home Assistant add-ons,
+  including a bridge for MAX! thermostats
+- [MaraX_HomeAssistant](https://github.com/jc-23/MaraX_HomeAssistant): shot
+  timer and monitor for the Lelit MaraX
+- [switchbot-fan-extra](https://github.com/jc-23/switchbot-fan-extra): extra
+  Bluetooth controls for the SwitchBot Circulator Fan
